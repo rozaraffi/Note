@@ -812,6 +812,15 @@
     .editable-content a {
       color: var(--primary);
       text-decoration: underline;
+      cursor: pointer;
+      font-weight: 500;
+      border-radius: 4px;
+      padding: 0 2px;
+      transition: background var(--transition-fast), color var(--transition-fast);
+    }
+    .editable-content a:hover {
+      background: var(--bg-subtle);
+      color: var(--primary-hover);
     }
     .editable-content img {
       max-width: 100%;
@@ -1870,7 +1879,7 @@
         <span>Template</span>
       </button>
       <button class="bottom-nav-btn" data-nav="settings">
-        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
         <span>Setelan</span>
       </button>
     </nav>
@@ -2232,6 +2241,41 @@
           .replace(/</g, '&lt;')
           .replace(/>/g, '&gt;')
           .replace(/"/g, '&quot;');
+      }
+
+      function sanitizeHttpUrl(rawUrl = '') {
+        const trimmed = String(rawUrl).trim();
+        if (!trimmed) return null;
+        const normalized = /^https?:\/\//i.test(trimmed)
+          ? trimmed
+          : /^www\./i.test(trimmed) || /^[a-z0-9-]+(\.[a-z0-9-]+)+([/?#].*)?$/i.test(trimmed)
+            ? `https://${trimmed}`
+            : null;
+        if (!normalized) return null;
+        try {
+          const parsed = new URL(normalized);
+          if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+            return parsed.href;
+          }
+          return null;
+        } catch (_) {
+          return null;
+        }
+      }
+
+      function normalizeEditorLinks(containerEl) {
+        if (!containerEl) return;
+        containerEl.querySelectorAll('a').forEach(link => {
+          const safeHref = sanitizeHttpUrl(link.getAttribute('href') || '');
+          if (safeHref) {
+            link.setAttribute('href', safeHref);
+            link.setAttribute('target', '_blank');
+            link.setAttribute('rel', 'noopener noreferrer');
+            link.setAttribute('title', `Buka ${safeHref}`);
+          } else {
+            link.removeAttribute('href');
+          }
+        });
       }
 
       function stripHTML(html = '') {
@@ -2905,6 +2949,7 @@
         }
         if (document.activeElement !== richBody) {
           richBody.innerHTML = note.content || '';
+          normalizeEditorLinks(richBody);
         }
 
         // Folder metadata
@@ -3504,8 +3549,10 @@
       const performAutoSave = debounce(() => {
         const note = getActiveNote();
         if (!note || !state.settings.autoSave) return;
+        const richBody = document.getElementById('editorRichBody');
+        normalizeEditorLinks(richBody);
         note.title = document.getElementById('editorTitleInput').value;
-        note.content = document.getElementById('editorRichBody').innerHTML;
+        note.content = richBody.innerHTML;
         note.updatedAt = nowISO();
         persistState(true);
 
@@ -3522,8 +3569,89 @@
         performAutoSave();
       }
 
+      function autoLinkPlainUrlsInEditor(richBodyEl) {
+        if (!richBodyEl) return false;
+        const sel = window.getSelection();
+        if (!sel || !sel.rangeCount) return false;
+
+        const range = sel.getRangeAt(0);
+        const startContainer = range.startContainer;
+        if (!startContainer || startContainer.nodeType !== Node.TEXT_NODE) return false;
+        if (startContainer.parentElement && startContainer.parentElement.closest('a')) return false;
+
+        const text = startContainer.textContent || '';
+        const caretPos = range.startOffset;
+        const textBeforeCaret = text.slice(0, caretPos);
+        const urlMatch = textBeforeCaret.match(/(?:https?:\/\/|www\.)[^\s<]+$/i);
+        if (!urlMatch) return false;
+
+        const rawCandidate = urlMatch[0];
+        const cleanCandidate = rawCandidate.replace(/[.,!?;:)\]]+$/, '');
+        const safeUrl = sanitizeHttpUrl(cleanCandidate);
+        if (!safeUrl || !cleanCandidate) return false;
+
+        const matchStart = caretPos - rawCandidate.length;
+        const matchEnd = matchStart + cleanCandidate.length;
+
+        const beforeText = text.slice(0, matchStart);
+        const linkText = text.slice(matchStart, matchEnd);
+        const afterText = text.slice(matchEnd);
+
+        const parent = startContainer.parentNode;
+        const frag = document.createDocumentFragment();
+        if (beforeText) frag.appendChild(document.createTextNode(beforeText));
+
+        const anchor = document.createElement('a');
+        anchor.href = safeUrl;
+        anchor.target = '_blank';
+        anchor.rel = 'noopener noreferrer';
+        anchor.title = `Buka ${safeUrl}`;
+        anchor.textContent = linkText;
+        frag.appendChild(anchor);
+
+        const afterNode = document.createTextNode(afterText);
+        frag.appendChild(afterNode);
+
+        parent.replaceChild(frag, startContainer);
+
+        const nextRange = document.createRange();
+        nextRange.setStart(afterNode, Math.min(afterText.length, Math.max(0, caretPos - matchEnd)));
+        nextRange.collapse(true);
+        sel.removeAllRanges();
+        sel.addRange(nextRange);
+        return true;
+      }
+
+      const editorRichBodyEl = document.getElementById('editorRichBody');
+
+      // Direct click on links inside note body opens page in a new tab without manual copy
+      editorRichBodyEl.addEventListener('click', (e) => {
+        const link = e.target.closest('a');
+        if (!link || !editorRichBodyEl.contains(link)) return;
+        const safeHref = sanitizeHttpUrl(link.getAttribute('href') || link.textContent || '');
+        if (!safeHref) return;
+        e.preventDefault();
+        e.stopPropagation();
+        window.open(safeHref, '_blank', 'noopener,noreferrer');
+      });
+
+      editorRichBodyEl.addEventListener('keydown', (e) => {
+        if (e.key === ' ' || e.key === 'Enter') {
+          if (autoLinkPlainUrlsInEditor(editorRichBodyEl)) {
+            triggerEditorDirty();
+          }
+        }
+      });
+
+      editorRichBodyEl.addEventListener('paste', () => {
+        setTimeout(() => {
+          normalizeEditorLinks(editorRichBodyEl);
+          triggerEditorDirty();
+        }, 10);
+      });
+
       document.getElementById('editorTitleInput').addEventListener('input', triggerEditorDirty);
-      document.getElementById('editorRichBody').addEventListener('input', triggerEditorDirty);
+      editorRichBodyEl.addEventListener('input', triggerEditorDirty);
 
       // Rich Text Commands
       document.getElementById('formattingToolbar').addEventListener('click', (e) => {
@@ -3598,19 +3726,38 @@
         triggerEditorDirty();
       });
 
-      // Insert Hyperlink via Custom Modal
+      // Insert Hyperlink via Custom Modal (clickable & safe)
       document.getElementById('btnInsertLink').addEventListener('click', () => {
+        const richBody = document.getElementById('editorRichBody');
+        richBody.focus();
+        const sel = window.getSelection();
+        const selectedText = sel && sel.rangeCount ? sel.toString().trim() : '';
+        const savedRange = sel && sel.rangeCount ? sel.getRangeAt(0).cloneRange() : null;
+
         showCustomPrompt({
           title: 'Sisipkan Tautan (Hyperlink)',
           label: 'Masukkan URL tujuan (contoh: https://example.com)',
           placeholder: 'https://',
+          defaultValue: sanitizeHttpUrl(selectedText) || '',
           confirmText: 'Sisipkan Tautan',
           onConfirm: (url) => {
-            const safeUrl = /^https?:\/\//i.test(url) ? url : `https://${url}`;
-            document.getElementById('editorRichBody').focus();
-            document.execCommand('createLink', false, safeUrl);
+            const safeUrl = sanitizeHttpUrl(url);
+            if (!safeUrl) {
+              showToast('URL tidak valid. Gunakan alamat http:// atau https://', 'warning');
+              return;
+            }
+            richBody.focus();
+            if (savedRange) {
+              const currentSel = window.getSelection();
+              currentSel.removeAllRanges();
+              currentSel.addRange(savedRange);
+            }
+            const labelText = selectedText || safeUrl;
+            const linkHTML = `<a href="${escapeHTML(safeUrl)}" target="_blank" rel="noopener noreferrer" title="Buka ${escapeHTML(safeUrl)}">${escapeHTML(labelText)}</a>`;
+            document.execCommand('insertHTML', false, linkHTML);
+            normalizeEditorLinks(richBody);
             triggerEditorDirty();
-            showToast('Tautan berhasil disisipkan', 'success');
+            showToast('Tautan siap diklik untuk membuka halaman', 'success');
           }
         });
       });
